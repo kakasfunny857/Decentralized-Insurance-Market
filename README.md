@@ -10,6 +10,7 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - **🗳️ Decentralized Voting**: Community-driven claim validation process
 - **⚡ Automated Payouts**: Smart contract-based claim processing
 - **📊 Transparency**: All transactions and votes are publicly verifiable
+- **🧠 Dynamic Pricing**: AI-powered risk assessment and adaptive premium calculation
 
 ## 🚀 Getting Started
 
@@ -34,7 +35,7 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 
 - `coverage-amount`: Maximum claim amount (in microSTX)
 - `duration-blocks`: Policy duration in blocks
-- Premium is automatically calculated as 5% of coverage amount
+- Premium is dynamically calculated based on pool health and your risk profile
 
 ### 2. Contributing to Risk Pool 💵
 
@@ -97,6 +98,16 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 (contract-call? .decentralized-insurance-market get-user-contribution 'SP1234...)
 ```
 
+### Get Pricing Information
+```clarity
+(contract-call? .decentralized-insurance-market get-pricing-info u10000 'SP1234...)
+```
+
+### Check User Risk Score
+```clarity
+(contract-call? .decentralized-insurance-market get-user-risk-score 'SP1234...)
+```
+
 ## 💡 How Risk Pooling Works
 
 1. **🏦 Fund Collection**: Users pay premiums that go into a shared pool
@@ -110,6 +121,8 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - **Decentralized Governance**: Community decides on claim validity
 - **Transparency**: All operations are on-chain and auditable
 - **Automated Execution**: Smart contracts handle payouts automatically
+- **Dynamic Risk Assessment**: Premiums adjust based on pool health and individual behavior
+- **Behavioral Economics**: Users with better claim history receive lower premiums
 
 ## 🏗️ Contract Architecture
 
