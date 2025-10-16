@@ -11,6 +11,7 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - **⚡ Automated Payouts**: Smart contract-based claim processing
 - **📊 Transparency**: All transactions and votes are publicly verifiable
 - **🧠 Dynamic Pricing**: AI-powered risk assessment and adaptive premium calculation
+- **💎 Yield Staking**: Earn passive income on liquidity contributions with time-based rewards
 
 ## 🚀 Getting Started
 
@@ -46,6 +47,17 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - Helps strengthen the insurance fund
 - Gives voting rights in claim validation
 
+### 2b. Staking Liquidity for Yield 💎
+
+```clarity
+(contract-call? .decentralized-insurance-market stake-liquidity u10000)
+```
+
+- Earn 8% annual yield (default) on staked amount
+- APY increases when pool utilization is low
+- Locked for minimum duration (1440 blocks)
+- Voting rights included
+
 ### 3. Filing a Claim 📝
 
 ```clarity
@@ -75,6 +87,26 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - Can only be processed after voting period
 - Requires majority approval for payout
 - Automatic fund distribution
+
+### 6. Claiming Yield Rewards 💰
+
+```clarity
+(contract-call? .decentralized-insurance-market claim-yield)
+```
+
+- Claim accumulated yield without unstaking
+- Resets yield calculation timer
+- Funds paid from pool reserves
+
+### 7. Unstaking Liquidity 📤
+
+```clarity
+(contract-call? .decentralized-insurance-market unstake-liquidity u5000)
+```
+
+- Withdraw staked funds plus pending yield
+- Must meet minimum lock duration
+- Partial or full unstaking supported
 
 ## 🔍 Read-Only Functions
 
@@ -108,12 +140,33 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 (contract-call? .decentralized-insurance-market get-user-risk-score 'SP1234...)
 ```
 
+### View Stake Information
+```clarity
+(contract-call? .decentralized-insurance-market get-stake-info 'SP1234...)
+```
+
+### Calculate Pending Yield
+```clarity
+(contract-call? .decentralized-insurance-market calculate-yield 'SP1234...)
+```
+
+### Check Current APY
+```clarity
+(contract-call? .decentralized-insurance-market calculate-apy 'SP1234...)
+```
+
+### Get Total Staked
+```clarity
+(contract-call? .decentralized-insurance-market get-total-staked)
+```
+
 ## 💡 How Risk Pooling Works
 
 1. **🏦 Fund Collection**: Users pay premiums that go into a shared pool
 2. **🤝 Collective Risk**: Individual risks are spread across all participants
 3. **📊 Democratic Validation**: Claims are validated by pool contributors
 4. **💸 Shared Payouts**: Approved claims are paid from the collective fund
+5. **💎 Yield Generation**: Stakers earn passive income while providing liquidity
 
 ## 🎯 Key Concepts Demonstrated
 
@@ -123,6 +176,8 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - **Automated Execution**: Smart contracts handle payouts automatically
 - **Dynamic Risk Assessment**: Premiums adjust based on pool health and individual behavior
 - **Behavioral Economics**: Users with better claim history receive lower premiums
+- **Liquidity Mining**: Stake-to-earn mechanism incentivizes pool growth
+- **Time-Value of Money**: Block-based yield calculation with compounding potential
 
 ## 🏗️ Contract Architecture
 
@@ -131,21 +186,26 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - **Claims**: Claim details, voting results, and processing status
 - **Votes**: Individual vote records for each claim
 - **Contributions**: User pool contributions and voting rights
+- **Liquidity Stakes**: Staking positions with yield tracking and lock periods
 
 ### Key Functions
 - Policy management (create, cancel, extend)
 - Claim lifecycle (file, vote, process)
 - Pool operations (contribute, payout)
 - Governance (voting, validation)
+- Staking operations (stake, unstake, claim yield)
+- Yield calculations (time-based rewards, dynamic APY)
 
 ## 📊 Example Workflow
 
 1. **Alice** creates a policy with 10,000 μSTX coverage, pays 500 μSTX premium
-2. **Bob** and **Charlie** contribute to the pool and create their own policies
-3. **Alice** files a claim for 5,000 μSTX with accident documentation
-4. **Bob** and **Charlie** vote on Alice's claim based on evidence
-5. If approved, 5,000 μSTX is automatically transferred to Alice
-6. Pool funds are reduced accordingly
+2. **Bob** stakes 50,000 μSTX liquidity, earning 8% APY
+3. **Charlie** contributes to the pool and creates his own policy
+4. **Alice** files a claim for 5,000 μSTX with accident documentation
+5. **Bob** and **Charlie** vote on Alice's claim based on evidence
+6. If approved, 5,000 μSTX is automatically transferred to Alice
+7. **Bob** claims his accumulated yield after 10 days (~400 μSTX)
+8. Pool remains healthy with sustainable liquidity incentives
 
 ## 🔒 Security Features
 
@@ -154,6 +214,8 @@ A blockchain-based insurance marketplace that demonstrates risk pooling concepts
 - Time-locked claim processing
 - Automated fund validation
 - Transparent vote counting
+- Minimum stake duration enforcement
+- Balance checks before withdrawals
 
 ## 🧪 Testing
 

@@ -10,6 +10,8 @@
 (define-constant ERR-CLAIM-ALREADY-PROCESSED (err u408))
 (define-constant ERR-INVALID-AMOUNT (err u409))
 (define-constant ERR-POLICY-EXPIRED (err u410))
+(define-constant ERR-INSUFFICIENT-STAKE (err u411))
+(define-constant ERR-STAKE-LOCKED (err u412))
 
 (define-data-var next-policy-id uint u1)
 (define-data-var next-claim-id uint u1)
@@ -17,6 +19,9 @@
 (define-data-var total-policies uint u0)
 (define-data-var total-claims-paid uint u0)
 (define-data-var base-premium-rate uint u5)
+(define-data-var annual-yield-rate uint u8)
+(define-data-var total-staked-amount uint u0)
+(define-data-var min-stake-duration uint u1440)
 
 (define-map policies
   uint
@@ -69,6 +74,17 @@
     total-claims-approved: uint,
     total-amount-claimed: uint,
     risk-multiplier: uint
+  }
+)
+
+(define-map liquidity-stakes
+  principal
+  {
+    staked-amount: uint,
+    stake-start-block: uint,
+    last-claim-block: uint,
+    total-yield-earned: uint,
+    locked: bool
   }
 )
 
@@ -399,5 +415,170 @@
       total-voters: (get total-voters claim),
       expires-at: (get expires-at claim)
     })
+  )
+)
+
+(define-read-only (get-stake-info (user principal))
+  (default-to 
+    {staked-amount: u0, stake-start-block: u0, last-claim-block: u0, total-yield-earned: u0, locked: false}
+    (map-get? liquidity-stakes user))
+)
+
+(define-read-only (calculate-yield (user principal))
+  (let (
+    (stake-info (get-stake-info user))
+    (staked-amount (get staked-amount stake-info))
+    (last-claim (get last-claim-block stake-info))
+    (current-block (get-block-height))
+    (blocks-elapsed (if (> last-claim u0) (- current-block last-claim) u0))
+    (annual-rate (var-get annual-yield-rate))
+    (blocks-per-year u52560)
+  )
+    (if (is-eq staked-amount u0)
+      u0
+      (/ (* (* staked-amount annual-rate) blocks-elapsed) (* u100 blocks-per-year)))
+  )
+)
+
+(define-read-only (get-total-staked)
+  (var-get total-staked-amount)
+)
+
+(define-read-only (get-yield-rate)
+  (var-get annual-yield-rate)
+)
+
+(define-read-only (calculate-apy (user principal))
+  (let (
+    (stake-info (get-stake-info user))
+    (staked-amount (get staked-amount stake-info))
+    (pool-utilization (calculate-pool-utilization-rate))
+    (base-rate (var-get annual-yield-rate))
+    (bonus (if (> pool-utilization u50) u0 (- u50 pool-utilization)))
+    (total-rate (/ (* base-rate (+ u100 bonus)) u100))
+  )
+    total-rate
+  )
+)
+
+(define-public (stake-liquidity (amount uint))
+  (let (
+    (current-stake (get-stake-info tx-sender))
+    (existing-amount (get staked-amount current-stake))
+    (current-block (get-block-height))
+  )
+    (asserts! (> amount u0) ERR-INVALID-AMOUNT)
+    (asserts! (>= (stx-get-balance tx-sender) amount) ERR-INSUFFICIENT-FUNDS)
+    
+    (try! (stx-transfer? amount tx-sender (as-contract tx-sender)))
+    
+    (if (> existing-amount u0)
+      (let (
+        (pending-yield (calculate-yield tx-sender))
+        (new-amount (+ existing-amount amount))
+      )
+        (map-set liquidity-stakes tx-sender {
+          staked-amount: new-amount,
+          stake-start-block: (get stake-start-block current-stake),
+          last-claim-block: current-block,
+          total-yield-earned: (+ (get total-yield-earned current-stake) pending-yield),
+          locked: true
+        })
+      )
+      (map-set liquidity-stakes tx-sender {
+        staked-amount: amount,
+        stake-start-block: current-block,
+        last-claim-block: current-block,
+        total-yield-earned: u0,
+        locked: true
+      })
+    )
+    
+    (var-set total-pool-funds (+ (var-get total-pool-funds) amount))
+    (var-set total-staked-amount (+ (var-get total-staked-amount) amount))
+    (map-set pool-contributions tx-sender
+      (+ (get-user-contribution tx-sender) amount))
+    
+    (ok amount)
+  )
+)
+
+(define-public (claim-yield)
+  (let (
+    (stake-info (get-stake-info tx-sender))
+    (staked-amount (get staked-amount stake-info))
+    (yield-amount (calculate-yield tx-sender))
+    (current-block (get-block-height))
+  )
+    (asserts! (> staked-amount u0) ERR-INSUFFICIENT-STAKE)
+    (asserts! (> yield-amount u0) ERR-INVALID-AMOUNT)
+    (asserts! (>= (var-get total-pool-funds) yield-amount) ERR-INSUFFICIENT-FUNDS)
+    
+    (try! (as-contract (stx-transfer? yield-amount tx-sender tx-sender)))
+    
+    (map-set liquidity-stakes tx-sender (merge stake-info {
+      last-claim-block: current-block,
+      total-yield-earned: (+ (get total-yield-earned stake-info) yield-amount)
+    }))
+    
+    (ok yield-amount)
+  )
+)
+
+(define-public (unstake-liquidity (amount uint))
+  (let (
+    (stake-info (get-stake-info tx-sender))
+    (staked-amount (get staked-amount stake-info))
+    (stake-start (get stake-start-block stake-info))
+    (current-block (get-block-height))
+    (min-duration (var-get min-stake-duration))
+    (blocks-staked (- current-block stake-start))
+    (pending-yield (calculate-yield tx-sender))
+  )
+    (asserts! (> amount u0) ERR-INVALID-AMOUNT)
+    (asserts! (>= staked-amount amount) ERR-INSUFFICIENT-STAKE)
+    (asserts! (>= blocks-staked min-duration) ERR-STAKE-LOCKED)
+    (asserts! (>= (var-get total-pool-funds) (+ amount pending-yield)) ERR-INSUFFICIENT-FUNDS)
+    
+    (let (
+      (total-withdrawal (+ amount pending-yield))
+      (remaining-stake (- staked-amount amount))
+    )
+      (try! (as-contract (stx-transfer? total-withdrawal tx-sender tx-sender)))
+      
+      (if (is-eq remaining-stake u0)
+        (map-delete liquidity-stakes tx-sender)
+        (map-set liquidity-stakes tx-sender {
+          staked-amount: remaining-stake,
+          stake-start-block: stake-start,
+          last-claim-block: current-block,
+          total-yield-earned: (+ (get total-yield-earned stake-info) pending-yield),
+          locked: true
+        })
+      )
+      
+      (var-set total-pool-funds (- (var-get total-pool-funds) total-withdrawal))
+      (var-set total-staked-amount (- (var-get total-staked-amount) amount))
+      
+      (ok {unstaked: amount, yield: pending-yield})
+    )
+  )
+)
+
+(define-public (update-yield-rate (new-rate uint))
+  (begin
+    (asserts! (is-eq tx-sender CONTRACT-OWNER) ERR-UNAUTHORIZED)
+    (asserts! (and (>= new-rate u1) (<= new-rate u20)) ERR-INVALID-AMOUNT)
+    (var-set annual-yield-rate new-rate)
+    (ok new-rate)
+  )
+)
+
+(define-public (update-min-stake-duration (new-duration uint))
+  (begin
+    (asserts! (is-eq tx-sender CONTRACT-OWNER) ERR-UNAUTHORIZED)
+    (asserts! (>= new-duration u144) ERR-INVALID-AMOUNT)
+    (var-set min-stake-duration new-duration)
+    (ok new-duration)
   )
 )
