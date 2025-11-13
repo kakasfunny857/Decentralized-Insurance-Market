@@ -373,6 +373,32 @@
   )
 )
 
+(define-public (transfer-policy (policy-id uint) (new-owner principal))
+  (let (
+    (policy (unwrap! (get-policy policy-id) ERR-POLICY-NOT-FOUND))
+    (current-owner (get owner policy))
+    (current-holder (get-user-policies current-owner))
+    (new-holder (get-user-policies new-owner))
+  )
+    (asserts! (is-eq tx-sender current-owner) ERR-UNAUTHORIZED)
+    (asserts! (get active policy) ERR-INVALID-POLICY)
+    
+    (map-set policies policy-id (merge policy {owner: new-owner}))
+    
+    (map-set policy-holders current-owner {
+      policy-count: (if (> (get policy-count current-holder) u0) (- (get policy-count current-holder) u1) u0),
+      total-premiums-paid: (get total-premiums-paid current-holder)
+    })
+    
+    (map-set policy-holders new-owner {
+      policy-count: (+ (get policy-count new-holder) u1),
+      total-premiums-paid: (get total-premiums-paid new-holder)
+    })
+    
+    (ok true)
+  )
+)
+
 (define-public (update-base-premium-rate (new-rate uint))
   (begin
     (asserts! (is-eq tx-sender CONTRACT-OWNER) ERR-UNAUTHORIZED)
