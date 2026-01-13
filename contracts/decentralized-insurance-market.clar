@@ -12,6 +12,7 @@
 (define-constant ERR-POLICY-EXPIRED (err u410))
 (define-constant ERR-INSUFFICIENT-STAKE (err u411))
 (define-constant ERR-STAKE-LOCKED (err u412))
+(define-constant ERR-PAUSED (err u413))
 
 (define-data-var next-policy-id uint u1)
 (define-data-var next-claim-id uint u1)
@@ -22,6 +23,7 @@
 (define-data-var annual-yield-rate uint u8)
 (define-data-var total-staked-amount uint u0)
 (define-data-var min-stake-duration uint u1440)
+(define-data-var paused bool false)
 
 (define-map policies
   uint
@@ -102,6 +104,10 @@
 
 (define-read-only (get-pool-funds)
   (var-get total-pool-funds)
+)
+
+(define-read-only (get-paused)
+  (var-get paused)
 )
 
 (define-read-only (get-total-policies)
@@ -196,6 +202,7 @@
     (premium (calculate-dynamic-premium coverage-amount tx-sender))
     (expires-at (+ (get-block-height) duration-blocks))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (> coverage-amount u0) ERR-INVALID-AMOUNT)
     (asserts! (> duration-blocks u0) ERR-INVALID-POLICY)
     (asserts! (>= (stx-get-balance tx-sender) premium) ERR-INSUFFICIENT-FUNDS)
@@ -234,6 +241,7 @@
     (claim-id (var-get next-claim-id))
     (expires-at (+ (get-block-height) u1440))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (is-eq tx-sender (get owner policy)) ERR-UNAUTHORIZED)
     (asserts! (get active policy) ERR-INVALID-POLICY)
     (asserts! (< (get-block-height) (get expires-at policy)) ERR-POLICY-EXPIRED)
@@ -266,6 +274,7 @@
     (claim (unwrap! (get-claim claim-id) ERR-CLAIM-NOT-FOUND))
     (voter-key {claim-id: claim-id, voter: tx-sender})
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (not (has-voted claim-id tx-sender)) ERR-ALREADY-VOTED)
     (asserts! (< (get-block-height) (get expires-at claim)) ERR-CLAIM-EXPIRED)
     (asserts! (not (get processed claim)) ERR-CLAIM-ALREADY-PROCESSED)
@@ -294,6 +303,7 @@
     (votes-against (get votes-against claim))
     (approval-threshold (/ total-votes u2))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (>= (get-block-height) (get expires-at claim)) ERR-CLAIM-EXPIRED)
     (asserts! (not (get processed claim)) ERR-CLAIM-ALREADY-PROCESSED)
     (asserts! (> total-votes u0) ERR-INVALID-POLICY)
@@ -324,6 +334,7 @@
 
 (define-public (contribute-to-pool (amount uint))
   (begin
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (> amount u0) ERR-INVALID-AMOUNT)
     (asserts! (>= (stx-get-balance tx-sender) amount) ERR-INSUFFICIENT-FUNDS)
     
@@ -341,6 +352,7 @@
   (let (
     (policy (unwrap! (get-policy policy-id) ERR-POLICY-NOT-FOUND))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (is-eq tx-sender (get owner policy)) ERR-UNAUTHORIZED)
     (asserts! (get active policy) ERR-INVALID-POLICY)
     
@@ -354,6 +366,7 @@
     (policy (unwrap! (get-policy policy-id) ERR-POLICY-NOT-FOUND))
     (additional-premium (calculate-dynamic-premium (get coverage-amount policy) tx-sender))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (is-eq tx-sender (get owner policy)) ERR-UNAUTHORIZED)
     (asserts! (get active policy) ERR-INVALID-POLICY)
     (asserts! (> additional-blocks u0) ERR-INVALID-POLICY)
@@ -380,6 +393,7 @@
     (current-holder (get-user-policies current-owner))
     (new-holder (get-user-policies new-owner))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (is-eq tx-sender current-owner) ERR-UNAUTHORIZED)
     (asserts! (get active policy) ERR-INVALID-POLICY)
     
@@ -493,6 +507,7 @@
     (existing-amount (get staked-amount current-stake))
     (current-block (get-block-height))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (> amount u0) ERR-INVALID-AMOUNT)
     (asserts! (>= (stx-get-balance tx-sender) amount) ERR-INSUFFICIENT-FUNDS)
     
@@ -536,6 +551,7 @@
     (yield-amount (calculate-yield tx-sender))
     (current-block (get-block-height))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (> staked-amount u0) ERR-INSUFFICIENT-STAKE)
     (asserts! (> yield-amount u0) ERR-INVALID-AMOUNT)
     (asserts! (>= (var-get total-pool-funds) yield-amount) ERR-INSUFFICIENT-FUNDS)
@@ -561,6 +577,7 @@
     (blocks-staked (- current-block stake-start))
     (pending-yield (calculate-yield tx-sender))
   )
+    (asserts! (not (var-get paused)) ERR-PAUSED)
     (asserts! (> amount u0) ERR-INVALID-AMOUNT)
     (asserts! (>= staked-amount amount) ERR-INSUFFICIENT-STAKE)
     (asserts! (>= blocks-staked min-duration) ERR-STAKE-LOCKED)
@@ -606,5 +623,13 @@
     (asserts! (>= new-duration u144) ERR-INVALID-AMOUNT)
     (var-set min-stake-duration new-duration)
     (ok new-duration)
+  )
+)
+
+(define-public (update-paused (new-state bool))
+  (begin
+    (asserts! (is-eq tx-sender CONTRACT-OWNER) ERR-UNAUTHORIZED)
+    (var-set paused new-state)
+    (ok new-state)
   )
 )
